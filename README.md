@@ -1,9 +1,10 @@
 # fault-queue-rules
 
-Urgency rules for the Tesla Service morning fault queue, encoded as a Pydantic model. No LLM calls yet; classification comes in a later stage.
+Urgency rules for the Tesla Service morning fault queue, encoded as a Pydantic model, with a resumable OpenRouter batch runner.
 
 - `src/rules/models.py`: `UrgencyTag`, `FixPath`, and `TriageDecision` with the tag/path validator
 - `src/rules/codes.py`: safety and non-safety alert codes, and `rule_for_code`
+- `src/rules/batch.py`: OpenRouter batch runner; starts with 20 rows, supports all rows and retrying failures
 - `RULES.md`: the rules in plain language, including the text rule for messages with no alert code
 - `tests/`: model tests, code tests, and tests against the 16 Nov 2026 batch
 
@@ -16,6 +17,16 @@ pytest
 ```
 
 The data tests need `data/Overnight Fault Message Batch 16 November 2026.csv`. They skip if it is missing.
+
+## Run batch triage
+
+1. Copy `.env.example` to `.env` and set `OPENROUTER_API_KEY` and `OPENROUTER_MODEL`. Keep the real key private; `.env` is ignored by Git.
+2. Run the first 20 records: `python -m rules.batch`.
+3. Review `outputs/triage-results.csv` and `outputs/triage-failures.csv`.
+4. Process all remaining records: `python -m rules.batch --all`.
+5. Retry only failed IDs: `python -m rules.batch --retry-failures`.
+
+Results are suggestions for human review, not automatic repair bookings. The source CSV is never modified.
 
 ## How this was built
 
