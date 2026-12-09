@@ -1,7 +1,7 @@
 # Service-slot booking rules (16–21 November 2026)
 
 1. Preserve the triage `urgency` and `fix_path`; booking never reclassifies a message.
-2. Process `safety_urgent` first, then `soon`, then `routine`. Use message ID as a deterministic tie-break.
+2. Process `safety_urgent` first, then `soon`, then `routine`. Within each urgency, process earlier `received_at` first, then lower `message_id`. This is the same ordering used by the Morning Fault Queue, so displayed queue order and slot assignment are consistent and deterministic.
 3. `safety_urgent` / `urgent_inspection` requires a same-day (16 November) `service_center_bay`.
 4. Monday has 48 open slots, but only 24 are service-center bays. Assign safety faults to those same-day bays first. If they are exhausted, assign the earliest remaining `service_center_bay` on 17 November or later as a provisional fallback, while retaining a safety-capacity escalation note and status. Never downgrade the safety tag or use a remote/mobile slot for `urgent_inspection`.
 5. `soon` / `workshop_visit` uses the earliest remaining `service_center_bay` during the supplied week.
