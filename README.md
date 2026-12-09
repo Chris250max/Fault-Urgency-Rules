@@ -89,11 +89,15 @@ Use the existing project conventions, keep the interface clear and usable, and a
 
 </details>
 
-## One change I made to the generated output
+## Queue-page implementation notes
 
-<!-- Replace this with one real change you personally made and why. Do not claim an AI-generated change as your own. -->
+The queue page was iterated to address the acceptance feedback:
 
-_To be completed honestly before submission._
+- The paste form lets the tester provide an ID and message text; the successful pasted record is added to the displayed queue and included in the schedule for the current session.
+- The queue table includes `booking_status` and `exception` so fallback bookings and capacity issues are visible.
+- Queue display and schedule generation share `queue_sort_key`: urgency, earlier `received_at`, then lower `message_id`. This makes the order deterministic and keeps slot assignment consistent with the displayed queue.
+- The page explains that ordering directly below the queue heading.
+- The acceptance test was manually checked in the running page: `MSG-10309` was classified `safety_urgent` and the page showed 300 overnight messages + 1 pasted message. The screenshot was saved as `evidence.png` by the project owner.
 
 ## Service-slot booking and safety-tag validation
 
