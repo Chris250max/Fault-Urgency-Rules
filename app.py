@@ -43,6 +43,21 @@ st.write(f"{len(messages)} overnight messages" +
 st.caption("Queue and booking use the same order: urgency first, then earlier received_at, then lower message_id. This puts safety cases first and makes ties deterministic.")
 queue = sorted(queue_source, key=queue_sort_key)
 safety_count = sum(row.get("urgency") == "safety_urgent" for row in queue)
+escalated_safety_count = sum(
+    row.get("booking_status") == "booked_safety_fallback_escalated"
+    for row in schedule
+)
+same_day_bay_count = sum(
+    row.get("slot_date") == "2026-11-16"
+    and row.get("slot_type") == "service_center_bay"
+    for row in slots
+)
+if escalated_safety_count:
+    st.error(
+        f"Safety urgent: {safety_count} · Monday same-day bays: {same_day_bay_count} · "
+        f"{escalated_safety_count} need an advisor call today. "
+        "A fallback booking does not resolve the safety escalation."
+    )
 c1, c2, c3 = st.columns(3)
 c1.metric("Safety urgent", safety_count)
 c2.metric("Soon", sum(row.get("urgency") == "soon" for row in queue))
