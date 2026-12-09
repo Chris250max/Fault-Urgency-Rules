@@ -22,6 +22,15 @@ PATH_SLOT_TYPES = {
 PRIORITY = {"safety_urgent": 0, "soon": 1, "routine": 2}
 
 
+def queue_sort_key(message: dict[str, str]) -> tuple[int, str, str]:
+    """Shared queue/scheduler order: urgency, received_at, then message_id."""
+    return (
+        PRIORITY.get(message.get("urgency", ""), 99),
+        message.get("received_at", ""),
+        message.get("message_id", ""),
+    )
+
+
 class BookingTool:
     """Assign one eligible open slot per message; never reuses a slot."""
 
@@ -47,8 +56,6 @@ class BookingTool:
         ]
         fallback = False
         if not candidates and urgency == "safety_urgent":
-            # Preserve same-day as first choice; overflow remains escalated but gets
-            # the earliest later service-center bay as a visible provisional slot.
             candidates = [
                 s for s in self.slots
                 if s["slot_id"] not in self.used
@@ -57,9 +64,6 @@ class BookingTool:
             ]
             fallback = bool(candidates)
         elif not candidates and urgency != "safety_urgent":
-            # After the requested compatible types are exhausted, use a workshop bay
-            # as the closest in-person fallback rather than leaving a routine item
-            # without a visible slot.
             candidates = [
                 s for s in self.slots
                 if s["slot_id"] not in self.used and s["slot_type"] == "service_center_bay"
@@ -106,8 +110,7 @@ def write_csv(path: Path, rows: list[dict[str, str]]) -> None:
 
 
 def build_schedule(messages: list[dict[str, str]], slots: list[dict[str, str]]) -> list[dict[str, str]]:
-    # Safety first, then soon, then routine; stable message_id tie-break.
-    ordered = sorted(messages, key=lambda m: (PRIORITY.get(m.get("urgency", ""), 99), m["message_id"]))
+    ordered = sorted(messages, key=queue_sort_key)
     tool = BookingTool(slots)
     return [tool.book_message(m) for m in ordered]
 
