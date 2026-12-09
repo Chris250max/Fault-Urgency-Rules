@@ -3,7 +3,7 @@ name = "fault-queue-rules"
 version = "0.1.0"
 description = "Urgency rules for the Tesla Service morning fault queue"
 requires-python = ">=3.11"
-dependencies = ["pydantic>=2"]
+dependencies = ["pydantic>=2", "streamlit>=1.40"]
 
 [project.optional-dependencies]
 dev = ["pytest", "pandas"]
