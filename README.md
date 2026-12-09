@@ -72,3 +72,20 @@ Context: Tesla Service fault messages sort into three urgency tags and four fix 
      Be honest: pick something you actually changed or decided, e.g. a tier you moved, a validator you tightened, a code you reclassified. Delete this comment when done. -->
 
 _To be filled in by me before submitting._
+
+
+## Service-slot booking and safety-tag validation
+
+- `SLOT_RULES.md` documents the deterministic priority and capacity rules for 16–21 November 2026.
+- `src/rules/booking.py` assigns only open, compatible slots, one slot per message. Safety-urgent cases are restricted to same-day service-center bays; overflow is explicitly escalated and never moved later or downgraded.
+- `src/rules/safety_report.py` compares AI safety tags with the 60 hand-checked labels by `message_id`, and highlights missed checked safety faults.
+
+Run the tools from the repository root:
+
+```bash
+python -m rules.booking
+python -m rules.safety_report
+pytest
+```
+
+The validation sample contains 60 safety-positive hand-checked messages and no hand-checked negatives. It supports recall/sensitivity measurement, but not specificity, precision, or false-positive-rate estimates. The other 240 rows are unreviewed, not verified negatives. Scheduling outputs include explicit exceptions for capacity or slot-type shortages; this prototype does not automatically confirm customer bookings or replace advisor review.
