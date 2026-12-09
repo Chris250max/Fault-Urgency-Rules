@@ -44,7 +44,8 @@ def classify(row: dict[str, str], rules: str, api_key: str, model: str) -> Triag
         "hand_checked fields. Return only one JSON object with message_id, urgency, "
         "fix_path, and reason. Allowed urgency: safety_urgent, soon, routine. "
         "Allowed fix_path: urgent_inspection, workshop_visit, mobile_service, "
-        "remote_support. The reason must cite message evidence."
+        "remote_support. The reason must cite message evidence and be no more than "
+        "300 characters."
     )
     user = (
         "Apply these rules:\n" + rules +
@@ -140,7 +141,12 @@ def main() -> int:
             results.append({**row, "urgency": decision.urgency.value,
                             "fix_path": decision.fix_path.value, "reason": decision.reason})
             print(f"[{index}/{len(selected)}] {row['message_id']}: {decision.urgency.value}")
-        except (HTTPError, URLError, TimeoutError, KeyError, ValueError, json.JSONDecodeError) as exc:
+        except HTTPError as exc:
+            details = exc.read().decode("utf-8", errors="replace")
+            error_text = f"HTTP {exc.code}: {details}"
+            failures.append({"message_id": row["message_id"], "error": error_text[:500]})
+            print(f"[{index}/{len(selected)}] FAILED {row['message_id']}: {error_text}")
+        except (URLError, TimeoutError, KeyError, ValueError, json.JSONDecodeError) as exc:
             failures.append({"message_id": row["message_id"], "error": str(exc)[:500]})
             print(f"[{index}/{len(selected)}] FAILED {row['message_id']}: {exc}")
         write_rows(args.output, results, result_fields)
