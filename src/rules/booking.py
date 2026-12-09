@@ -45,23 +45,50 @@ class BookingTool:
             if s["slot_id"] not in self.used and s["slot_type"] in eligible
             and (urgency != "safety_urgent" or s["slot_date"] == self.same_day)
         ]
+        fallback = False
+        if not candidates and urgency == "safety_urgent":
+            # Preserve same-day as first choice; overflow remains escalated but gets
+            # the earliest later service-center bay as a visible provisional slot.
+            candidates = [
+                s for s in self.slots
+                if s["slot_id"] not in self.used
+                and s["slot_type"] == "service_center_bay"
+                and s["slot_date"] > self.same_day
+            ]
+            fallback = bool(candidates)
+        elif not candidates and urgency != "safety_urgent":
+            # After the requested compatible types are exhausted, use a workshop bay
+            # as the closest in-person fallback rather than leaving a routine item
+            # without a visible slot.
+            candidates = [
+                s for s in self.slots
+                if s["slot_id"] not in self.used and s["slot_type"] == "service_center_bay"
+            ]
+            fallback = bool(candidates)
         if not candidates:
             status = "safety_capacity_escalation" if urgency == "safety_urgent" else "unbooked_no_eligible_slot"
             return {"message_id": mid, "urgency": urgency, "fix_path": path,
                     "booking_status": status, "slot_id": "", "slot_date": "",
                     "slot_start_time": "", "slot_type": "", "bay_id": "",
                     "technician_id": "", "exception": (
-                        "No remaining same-day service-center bay; escalate for additional same-day safety capacity."
+                        "No same-day or later service-center bay available; immediate advisor escalation required."
                         if urgency == "safety_urgent" else
-                        "No remaining slot matching the required fix path during the supplied week."
+                        "No remaining compatible or service-center fallback slot during the supplied week."
                     )}
         slot = candidates[0]
         self.used.add(slot["slot_id"])
+        note = (
+            "Same-day capacity was full; provisional later slot assigned and safety escalation remains required."
+            if fallback and urgency == "safety_urgent" else
+            "Preferred compatible slot types exhausted; assigned closest in-person service-center fallback."
+            if fallback else ""
+        )
+        status = "booked_safety_fallback_escalated" if fallback and urgency == "safety_urgent" else "booked_fallback" if fallback else "booked"
         return {"message_id": mid, "urgency": urgency, "fix_path": path,
-                "booking_status": "booked", "slot_id": slot["slot_id"],
+                "booking_status": status, "slot_id": slot["slot_id"],
                 "slot_date": slot["slot_date"], "slot_start_time": slot["slot_start_time"],
                 "slot_type": slot["slot_type"], "bay_id": slot.get("bay_id", ""),
-                "technician_id": slot.get("technician_id", ""), "exception": ""}
+                "technician_id": slot.get("technician_id", ""), "exception": note}
 
 
 def read_csv(path: Path) -> list[dict[str, str]]:
