@@ -11,13 +11,12 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from rules.batch import classify, load_env_file, read_csv as read_messages
-from rules.booking import build_schedule, read_csv as read_rows
+from rules.booking import build_schedule, queue_sort_key, read_csv as read_rows
 
 TRIAGE_PATH = ROOT / "outputs" / "triage-results.csv"
 SLOTS_PATH = ROOT / "data" / "open-service-slots-16-21-nov-2026.csv"
 RULES_PATH = ROOT / "RULES.md"
 SCHEDULE_PATH = ROOT / "outputs" / "service-schedule-16-21-nov-2026.csv"
-PRIORITY = {"safety_urgent": 0, "soon": 1, "routine": 2}
 
 st.set_page_config(page_title="Morning Fault Queue", page_icon="🚘", layout="wide")
 st.title("Morning Fault Queue")
@@ -27,8 +26,6 @@ messages = read_messages(TRIAGE_PATH)
 slots = read_rows(SLOTS_PATH)
 schedule = read_rows(SCHEDULE_PATH)
 
-# A successfully triaged paste persists in this browser session and is included
-# in the same queue and schedule view as the overnight batch.
 pasted_record = st.session_state.get("pasted_queue_record")
 queue_source = list(messages)
 if pasted_record:
@@ -43,14 +40,8 @@ schedule_by_id = {row["message_id"]: row for row in schedule}
 st.subheader("Queue")
 st.write(f"{len(messages)} overnight messages" +
          (f" + {1} pasted message" if pasted_record else ""))
-queue = sorted(
-    queue_source,
-    key=lambda row: (
-        PRIORITY.get(row.get("urgency", ""), 99),
-        row.get("received_at", ""),
-        row.get("message_id", ""),
-    ),
-)
+st.caption("Queue and booking use the same order: urgency first, then earlier received_at, then lower message_id. This puts safety cases first and makes ties deterministic.")
+queue = sorted(queue_source, key=queue_sort_key)
 safety_count = sum(row.get("urgency") == "safety_urgent" for row in queue)
 c1, c2, c3 = st.columns(3)
 c1.metric("Safety urgent", safety_count)
@@ -70,6 +61,8 @@ with st.expander("View all queued messages", expanded=True):
                 "Service slot": schedule_by_id.get(row["message_id"], {}).get("slot_id", ""),
                 "Slot date": schedule_by_id.get(row["message_id"], {}).get("slot_date", ""),
                 "Slot time": schedule_by_id.get(row["message_id"], {}).get("slot_start_time", ""),
+                "Booking status": schedule_by_id.get(row["message_id"], {}).get("booking_status", ""),
+                "Exception": schedule_by_id.get(row["message_id"], {}).get("exception", ""),
             }
             for row in queue
         ],
@@ -115,8 +108,7 @@ if submitted:
                 decision = classify(template, RULES_PATH.read_text(encoding="utf-8"), api_key, model)
                 triaged = {**template, "urgency": decision.urgency.value,
                            "fix_path": decision.fix_path.value, "reason": decision.reason}
-                combined = [*messages, triaged]
-                fresh_schedule = build_schedule(combined, slots)
+                fresh_schedule = build_schedule([*messages, triaged], slots)
                 booking = next(row for row in fresh_schedule if row["message_id"] == triaged["message_id"])
                 st.session_state["pasted_queue_record"] = triaged
                 st.session_state["paste_result"] = (triaged, booking)
