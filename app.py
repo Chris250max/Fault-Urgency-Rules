@@ -11,8 +11,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from rules.batch import classify, load_env_file, read_csv as read_messages
-from rules.booking import BookingTool, build_schedule, read_csv as read_rows
-from rules.models import TriageDecision
+from rules.booking import build_schedule, read_csv as read_rows
 
 TRIAGE_PATH = ROOT / "outputs" / "triage-results.csv"
 SLOTS_PATH = ROOT / "data" / "open-service-slots-16-21-nov-2026.csv"
@@ -27,12 +26,25 @@ st.caption("Overnight fault triage • Safety-first service scheduling")
 messages = read_messages(TRIAGE_PATH)
 slots = read_rows(SLOTS_PATH)
 schedule = read_rows(SCHEDULE_PATH)
+
+# A successfully triaged paste persists in this browser session and is included
+# in the same queue and schedule view as the overnight batch.
+pasted_record = st.session_state.get("pasted_queue_record")
+queue_source = list(messages)
+if pasted_record:
+    queue_source = [row for row in queue_source
+                    if row.get("message_id") != pasted_record.get("message_id")]
+    queue_source.append(pasted_record)
+
+if pasted_record:
+    schedule = build_schedule(queue_source, slots)
 schedule_by_id = {row["message_id"]: row for row in schedule}
 
 st.subheader("Queue")
-st.write(f"{len(messages)} overnight messages")
+st.write(f"{len(messages)} overnight messages" +
+         (f" + {1} pasted message" if pasted_record else ""))
 queue = sorted(
-    messages,
+    queue_source,
     key=lambda row: (
         PRIORITY.get(row.get("urgency", ""), 99),
         row.get("received_at", ""),
@@ -69,12 +81,17 @@ st.divider()
 st.subheader("Paste a message")
 st.caption("The pasted text is classified using RULES.md, then scheduled against the supplied slot inventory. A safety-urgent result remains escalated if capacity is unavailable.")
 with st.form("paste_message_form"):
+    pasted_id = st.text_input("Message ID (use MSG-10309 for the acceptance test)", value="MSG-PASTED")
     pasted_text = st.text_area("Message text", height=160, placeholder="Paste the customer's message here…")
-    submitted = st.form_submit_button("Triage and find a service slot", type="primary")
+    submitted = st.form_submit_button("Triage and add to queue", type="primary")
 
 if submitted:
     if not pasted_text.strip():
         st.warning("Paste a message first.")
+    elif not pasted_id.strip():
+        st.warning("Enter a message ID.")
+    elif any(row.get("message_id") == pasted_id.strip() for row in messages):
+        st.error("That message ID already exists in the overnight batch. Choose a unique ID.")
     else:
         load_env_file()
         api_key = os.getenv("OPENROUTER_API_KEY")
@@ -84,7 +101,7 @@ if submitted:
         else:
             template = dict(messages[0])
             template.update({
-                "message_id": "MSG-PASTED",
+                "message_id": pasted_id.strip(),
                 "received_at": "2026-11-16T00:00:00",
                 "channel": "paste_box",
                 "customer_name": "Pasted message",
@@ -100,8 +117,10 @@ if submitted:
                            "fix_path": decision.fix_path.value, "reason": decision.reason}
                 combined = [*messages, triaged]
                 fresh_schedule = build_schedule(combined, slots)
-                booking = next(row for row in fresh_schedule if row["message_id"] == "MSG-PASTED")
+                booking = next(row for row in fresh_schedule if row["message_id"] == triaged["message_id"])
+                st.session_state["pasted_queue_record"] = triaged
                 st.session_state["paste_result"] = (triaged, booking)
+                st.rerun()
             except Exception as exc:
                 st.error(f"Could not triage this message: {exc}")
 
@@ -109,6 +128,7 @@ result = st.session_state.get("paste_result")
 if result:
     triaged, booking = result
     st.markdown("### Triage result")
+    st.write(f"**Message ID:** {triaged['message_id']}")
     st.write(f"**Urgency:** {triaged['urgency']}")
     st.write(f"**Fix path:** {triaged['fix_path']}")
     st.write(f"**Reason:** {triaged['reason']}")
