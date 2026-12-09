@@ -33,7 +33,7 @@ Results are suggestions for human review, not automatic repair bookings. The sou
 I wrote the prompt below and gave it to Claude (chat), because I do not have Claude Code. Claude produced the files, and I ran the tests myself.
 
 <details>
-<summary>Prompt used</summary>
+<summary>Prompt used for the urgency rules</summary>
 
 ```text
 Create a new Python project in a new folder called fault-queue-rules. Use Python 3.11+, pydantic v2 and pytest. Initialize git but do not push.
@@ -66,13 +66,34 @@ Context: Tesla Service fault messages sort into three urgency tags and four fix 
 
 </details>
 
-## One change I made to Claude's output
+<details>
+<summary>Prompt used to build the Morning Fault Queue page</summary>
 
-<!-- TODO (Chris): write ONE real change you made after reading the generated code, and why.
-     Be honest: pick something you actually changed or decided, e.g. a tier you moved, a validator you tightened, a code you reclassified. Delete this comment when done. -->
+```text
+In the existing fault-queue-rules repository, build a working Streamlit page in app.py called "Morning Fault Queue".
 
-_To be filled in by me before submitting._
+Use the existing triage results at outputs/triage-results.csv, the open slot inventory at data/open-service-slots-16-21-nov-2026.csv, RULES.md, and the existing scheduling logic in src/rules/booking.py. Do not duplicate or replace the existing urgency rules or booking implementation.
 
+The page must:
+1. Show the 300 overnight messages, with counts for safety_urgent, soon, and routine.
+2. Show all queued messages in a table with message ID, received time, customer, subject, urgency, fix path, service slot, slot date, and slot time.
+3. Sort the queue by urgency (safety_urgent first, then soon, then routine), then earlier received_at, then lower message_id. Make the same ordering available to the booking logic so queue order and slot assignment are consistent.
+4. Include a paste-message form. Let the user provide a message ID and message text; use MSG-10309 for the acceptance test. Classify the pasted message using RULES.md and the existing classify function, then add it to the displayed queue and schedule using the existing slot inventory and booking logic.
+5. Show the pasted message's urgency, fix path, reason, assigned slot, booking status, and any exception. Safety-urgent cases must remain explicitly escalated if same-day capacity is unavailable; never imply a fallback slot resolves the escalation.
+6. Include booking_status and exception in the queue table so advisors can identify fallback bookings and capacity exceptions.
+7. Explain the chosen tiebreak on the page: urgency, earlier received_at, then lower message_id.
+8. Keep credentials in the local .env file and do not expose secrets.
+
+Use the existing project conventions, keep the interface clear and usable, and add Streamlit to the project dependencies if needed. Do not claim the app has been tested unless it has actually been run.
+```
+
+</details>
+
+## One change I made to the generated output
+
+<!-- Replace this with one real change you personally made and why. Do not claim an AI-generated change as your own. -->
+
+_To be completed honestly before submission._
 
 ## Service-slot booking and safety-tag validation
 
